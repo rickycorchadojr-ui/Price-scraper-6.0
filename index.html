@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Tape Reader — batch mode</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0a0d13;
+    --surface: #11151f;
+    --surface-2: #161b27;
+    --line: #232a3a;
+    --amber: #e8a33d;
+    --amber-dim: #6b5530;
+    --blue: #4fc3f7;
+    --up: #26b67a;
+    --down: #ef5350;
+    --text: #e8eaee;
+    --text-dim: #8b92a5;
+    --text-faint: #565d70;
+    --radius: 10px;
+    --mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+    --display: 'Space Grotesk', system-ui, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--display);
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 60px;
+  }
+  a{color:var(--amber);}
+
+  .ticker-wrap{
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+    overflow: hidden;
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    height: 38px;
+    display:flex;
+    align-items:center;
+  }
+  .ticker-track{
+    display:flex;
+    gap: 28px;
+    white-space: nowrap;
+    padding-left: 100%;
+    font-family: var(--mono);
+    font-size: 13px;
+    animation: scroll-left 30s linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce){ .ticker-track{ animation: none; padding-left: 16px; } }
+  .ticker-track.paused{ animation-play-state: paused; }
+  @keyframes scroll-left{ from{ transform: translateX(0);} to{ transform: translateX(-100%);} }
+  .tick{ color: var(--text-faint); }
+  .tick.up{ color: var(--up); }
+  .tick.down{ color: var(--down); }
+  .tick .arrow{ display:inline-block; margin-right:3px; }
+
+  header.hero{ padding: 36px 24px 28px; max-width: 1100px; margin: 0 auto; }
+  .eyebrow{ font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--amber); margin: 0 0 10px; }
+  h1{ font-size: clamp(26px, 4vw, 36px); line-height: 1.05; margin: 0 0 12px; font-weight: 600; letter-spacing: -0.01em; }
+  .sub{ color: var(--text-dim); font-size: 15px; line-height: 1.55; max-width: 680px; margin: 0; }
+  .privacy-pill{
+    display:inline-flex; align-items:center; gap:8px; margin-top:18px;
+    padding: 7px 13px; border: 1px solid var(--line); border-radius: 100px;
+    font-family: var(--mono); font-size: 12px; color: var(--text-dim); background: var(--surface);
+  }
+  .privacy-pill .dot{ width:6px; height:6px; border-radius:50%; background: var(--up); box-shadow: 0 0 0 3px rgba(38,182,122,0.15); }
+
+  main{ max-width: 1100px; margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 20px; }
+  @media (max-width: 880px){ main{ grid-template-columns: 1fr; } }
+  .panel{ background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; }
+  .panel h2{ font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin: 0 0 16px; font-weight: 600; display:flex; align-items:center; gap:8px; }
+  .panel h2 .step{ width:18px;height:18px; border-radius:4px; background: var(--amber-dim); color: var(--amber); font-family: var(--mono); font-size:11px; display:flex; align-items:center; justify-content:center; }
+  .panel h2 .step.blue{ background: rgba(79,195,247,0.18); color: var(--blue); }
+
+  .filedrop{ border: 1.5px dashed var(--line); border-radius: 8px; padding: 24px 16px; text-align: center; cursor: pointer; transition: border-color .15s, background .15s; }
+  .filedrop:hover, .filedrop.dragover{ border-color: var(--amber-dim); background: var(--surface-2); }
+  .filedrop input{ display:none; }
+  .filedrop .ficon{ font-size: 22px; margin-bottom:8px; opacity:.7;}
+  .filedrop .flabel{ font-size: 14px; color: var(--text); margin-bottom:4px; }
+  .filedrop .fsub{ font-size: 12px; color: var(--text-faint); font-family: var(--mono);}
+  .filename-chip{ margin-top: 12px; font-family: var(--mono); font-size: 12.5px; color: var(--text-dim); background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; word-break: break-all; }
+
+  .coord-grid{ display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+  .field{ display:flex; flex-direction:column; gap:5px; }
+  .field label{ font-family: var(--mono); font-size: 10.5px; color: var(--text-faint); text-transform: uppercase; letter-spacing: .06em; }
+  .field input{ background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font-family: var(--mono); font-size: 13px; padding: 7px 8px; width: 100%; }
+  .field input:focus{ outline: 1.5px solid var(--amber); outline-offset: -1px; }
+  .field.blue input:focus{ outline-color: var(--blue); }
+
+  .row{ display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; align-items:center; }
+  .hint{ font-size: 12.5px; color: var(--text-faint); line-height:1.5; margin-top: 10px; }
+  .checkbox-row{ display:flex; align-items:center; gap:8px; margin-top:14px; font-size:13.5px; color: var(--text-dim); }
+  .checkbox-row input{ width:16px; height:16px; accent-color: var(--amber); }
+
+  button{
+    background: var(--surface-2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 7px; padding: 10px 16px; font-family: var(--display); font-weight:600;
+    font-size: 13.5px; cursor:pointer; transition: border-color .15s, background .15s;
+  }
+  button:hover:not(:disabled){ border-color: var(--amber-dim); }
+  button.primary{ background: var(--amber); color: #1a1305; border-color: var(--amber); }
+  button.primary:hover:not(:disabled){ background: #f0ad4e; }
+  button.danger{ border-color: #5a2a2a; color: var(--down); }
+  button.danger:hover:not(:disabled){ background: rgba(239,83,80,0.08); }
+  button:disabled{ opacity:.4; cursor:not-allowed; }
+
+  .settings-grid{ display:grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  .progress-bar-bg{ height:6px; background: var(--surface-2); border-radius:3px; overflow:hidden; }
+  .progress-bar-fill{ height:100%; width:0%; background: var(--amber); transition: width .2s; }
+  .progress-meta{ display:flex; justify-content:space-between; font-family: var(--mono); font-size: 12px; color: var(--text-dim); margin-top:6px; }
+
+  .stat-grid{ display:grid; grid-template-columns: repeat(2,1fr); gap:10px; margin-top:16px; }
+  .stat{ background: var(--surface-2); border:1px solid var(--line); border-radius:7px; padding: 10px 12px; }
+  .stat .slabel{ font-size:11px; color: var(--text-faint); text-transform:uppercase; letter-spacing:.05em; margin-bottom:4px; }
+  .stat .sval{ font-family: var(--mono); font-size:18px; font-weight:600; }
+  .stat .sval.up{ color: var(--up); }
+  .stat .sval.down{ color: var(--down); }
+  .stat .sval.warn{ color: var(--amber); }
+
+  .chart-wrap canvas{ width:100%; height:120px; display:block; margin-top:16px; }
+
+  .log{ margin-top:14px; max-height: 240px; overflow-y:auto; border:1px solid var(--line); border-radius:7px; }
+  table{ width:100%; border-collapse: collapse; font-family: var(--mono); font-size:12px; }
+  thead{ position:sticky; top:0; background: var(--surface-2); }
+  th{ text-align:left; padding:7px 10px; color: var(--text-faint); font-weight:600; border-bottom:1px solid var(--line); }
+  td{ padding:6px 10px; border-bottom:1px solid var(--line); color: var(--text-dim); }
+  td.price{ color: var(--text); }
+  .src-ocr{ color: var(--up); }
+  .src-fill{ color: var(--text-faint); }
+  .src-err{ color: var(--down); }
+  .src-skip{ color: var(--blue); }
+
+  .download-row{ display:flex; gap:10px; margin-top:14px; }
+
+  .status-banner{ display:none; padding:10px 12px; border-radius:7px; font-size:13px; margin-top:14px; font-family: var(--mono); }
+  .status-banner.error{ display:block; background: rgba(239,83,80,0.1); border: 1px solid #5a2a2a; color: var(--down); }
+  .status-banner.warn{ display:block; background: rgba(232,163,61,0.1); border: 1px solid var(--amber-dim); color: var(--amber); }
+
+  .sanity-preview{ display:flex; align-items:center; gap:14px; margin-top:12px; flex-wrap:wrap; }
+  .sanity-preview img{ image-rendering: pixelated; border:1px solid var(--line); border-radius:4px; background:#000; max-width: 240px; }
+  .sanity-text{ font-family: var(--mono); font-size:12.5px; color: var(--text-dim); }
+  .sanity-text b{ color: var(--text); }
+
+  footer{ max-width:1100px; margin: 20px auto 0; padding: 0 24px; color: var(--text-faint); font-size:12px; line-height:1.6; }
+</style>
+</head>
+<body>
+
+<div class="ticker-wrap">
+  <div class="ticker-track" id="tickerTrack">
+    <span class="tick">load a video to begin reading the tape →</span>
+    <span class="tick">load a video to begin reading the tape →</span>
+  </div>
+</div>
+
+<header class="hero">
+  <p class="eyebrow">Tape Reader — batch mode</p>
+  <h1>Coordinates in, price time series out.</h1>
+  <p class="sub">No preview, no box-dragging — type the crop coordinates you already know and this page reads the price (and optionally a clock) back second by second. Built around sequential playback capture instead of random seeking, since seeking is what falls over on long files.</p>
+  <div class="privacy-pill"><span class="dot"></span> Your video is never uploaded. All decoding and OCR happens on this device.</div>
+</header>
+
+<main>
+  <!-- LEFT COLUMN -->
+  <div>
+    <div class="panel">
+      <h2><span class="step">1</span> Load your recording</h2>
+      <label class="filedrop" id="filedrop">
+        <div class="ficon">⌁</div>
+        <div class="flabel">Tap to choose a video file</div>
+        <div class="fsub">.mp4 · .mov — any length, processed locally</div>
+        <input type="file" id="fileInput" accept="video/*">
+      </label>
+      <div class="filename-chip" id="filenameChip" style="display:none;"></div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="step">2</span> Price box</h2>
+      <div class="coord-grid">
+        <div class="field"><label>X</label><input type="number" id="cropX" value="321"></div>
+        <div class="field"><label>Y</label><input type="number" id="cropY" value="1062"></div>
+        <div class="field"><label>Width</label><input type="number" id="cropW" value="117"></div>
+        <div class="field"><label>Height</label><input type="number" id="cropH" value="48"></div>
+      </div>
+      <div class="hint">Pixel coordinates in the video's native resolution (not on-screen CSS pixels). If these came from a different recording's resolution, re-check them — orientation or zoom differences will shift the box.</div>
+
+      <label class="checkbox-row"><input type="checkbox" id="enableTimeBox" checked> Also read a clock / timestamp region</label>
+      <div id="timeBoxControls">
+        <div class="coord-grid">
+          <div class="field blue"><label>X</label><input type="number" id="cropX2" value="306"></div>
+          <div class="field blue"><label>Y</label><input type="number" id="cropY2" value="4"></div>
+          <div class="field blue"><label>Width</label><input type="number" id="cropW2" value="167"></div>
+          <div class="field blue"><label>Height</label><input type="number" id="cropH2" value="52"></div>
+        </div>
+        <div class="hint">Recorded next to each price in the CSV, and used to confirm the video is actually advancing rather than stuck on one frame.</div>
+      </div>
+
+      <div class="row">
+        <div class="field" style="max-width:140px;"><label>Sanity-check at (sec)</label><input type="number" id="sanitySec" value="5" min="0" step="1"></div>
+        <button id="sanityBtn" disabled>Test OCR at that second</button>
+      </div>
+      <div class="sanity-preview" id="sanityPreview" style="display:none;">
+        <img id="sanityImgPrice">
+        <img id="sanityImgTime">
+        <div class="sanity-text" id="sanityText"></div>
+      </div>
+      <div class="status-banner" id="loadError"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div>
+    <div class="panel">
+      <h2><span class="step">3</span> Settings</h2>
+      <div class="settings-grid">
+        <div class="field"><label>Sample interval (sec)</label><input type="number" id="sampleInterval" value="1" min="0.2" step="0.5"></div>
+        <div class="field"><label>Upscale factor</label><input type="number" id="upscale" value="2" min="1" max="4" step="1"></div>
+        <div class="field"><label>Price min</label><input type="number" id="priceLo" value="1000"></div>
+        <div class="field"><label>Price max</label><input type="number" id="priceHi" value="99999"></div>
+        <div class="field"><label>Playback speed</label>
+          <select id="playRate">
+            <option value="1">1× — safest</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2× — faster, still sequential</option>
+          </select>
+        </div>
+        <div class="field"><label>Start at (sec)</label><input type="number" id="startAt" value="0" min="0" step="1"></div>
+        <div class="field"><label>Stop at (sec, blank = end)</label><input type="number" id="stopAt" placeholder="end of file" min="0" step="1"></div>
+      </div>
+      <label class="checkbox-row"><input type="checkbox" id="forwardFill" checked> Forward-fill seconds the OCR can't read</label>
+      <label class="checkbox-row"><input type="checkbox" id="autoSkip" checked> Auto-skip dead zones (menus, popups, loading screens)</label>
+      <div class="settings-grid" id="autoSkipControls">
+        <div class="field"><label>Skip after N misses in a row</label><input type="number" id="skipAfter" value="15" min="3" step="1"></div>
+        <div class="field"><label>Jump ahead by (sec)</label><input type="number" id="skipBy" value="20" min="2" step="1"></div>
+      </div>
+      <div class="hint">"Start at" jumps straight past a known intro instead of reading it second by second. "Stop at" caps the run before a known outro. Auto-skip catches dead stretches you didn't anticipate — after enough consecutive unreadable seconds it jumps ahead in bigger hops and checks in periodically until real prices show up again, then drops back to normal one-second sampling.</div>
+      <div class="hint">Capture is sequential playback, not seeking — the page plays the video, grabs a frame each time the clock crosses the next target second, then pauses while OCR reads it. This is the same access pattern a video decoder is built for, so it stays reliable across very long files.</div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="step">4</span> Run extraction</h2>
+      <div class="row">
+        <button class="primary" id="startBtn" disabled>Start extraction</button>
+        <button id="pauseBtn" disabled>Pause</button>
+        <button class="danger" id="stopBtn" disabled>Stop</button>
+      </div>
+
+      <div style="margin-top:16px;">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progressFill"></div></div>
+        <div class="progress-meta">
+          <span id="progressText">0 / 0 frames</span>
+          <span id="etaText">—</span>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="slabel">Last price</div><div class="sval" id="statPrice">—</div></div>
+        <div class="stat"><div class="slabel">Reads OK</div><div class="sval up" id="statOk">0</div></div>
+        <div class="stat"><div class="slabel">Reads missed</div><div class="sval down" id="statMiss">0</div></div>
+        <div class="stat"><div class="slabel">Stalls recovered</div><div class="sval warn" id="statStall">0</div></div>
+      </div>
+
+      <div class="status-banner" id="runBanner"></div>
+
+      <div class="chart-wrap"><canvas id="chartCanvas"></canvas></div>
+
+      <div class="log">
+        <table>
+          <thead><tr><th>sec</th><th>price</th><th>clock</th><th>source</th></tr></thead>
+          <tbody id="logBody"></tbody>
+        </table>
+      </div>
+
+      <div class="download-row">
+        <button id="downloadCsv" disabled>Download CSV</button>
+        <button id="downloadChart" disabled>Download chart PNG</button>
+      </div>
+      <div class="hint">CSV downloads include everything read so far — you can grab a partial file any time, even mid-run, including after a stop or an error.</div>
+      <div class="hint">On long runs the page also auto-downloads a checkpoint CSV every 5 minutes and briefly restarts its OCR engine every ~10 minutes of source video — both are normal and keep memory from building up over hours of processing. If a run ever does freeze, use the last checkpoint's final row + 1 second as your next "Start at" value to pick up where it left off.</div>
+    </div>
+  </div>
+</main>
+
+<footer>
+  Tape Reader runs entirely client-side. The OCR engine (Tesseract.js) loads once from a CDN like any page script, but your video file, every frame, and every extracted price stay on this device — nothing is ever sent anywhere. Close the tab at any point to discard everything.
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- DOM ----------
+  const fileInput = document.getElementById('fileInput');
+  const filedrop = document.getElementById('filedrop');
+  const filenameChip = document.getElementById('filenameChip');
+  const loadError = document.getElementById('loadError');
+
+  const cropXEl = document.getElementById('cropX');
+  const cropYEl = document.getElementById('cropY');
+  const cropWEl = document.getElementById('cropW');
+  const cropHEl = document.getElementById('cropH');
+  const enableTimeBoxEl = document.getElementById('enableTimeBox');
+  const timeBoxControls = document.getElementById('timeBoxControls');
+  const cropX2El = document.getElementById('cropX2');
+  const cropY2El = document.getElementById('cropY2');
+  const cropW2El = document.getElementById('cropW2');
+  const cropH2El = document.getElementById('cropH2');
+
+  const sanitySecEl = document.getElementById('sanitySec');
+  const sanityBtn = document.getElementById('sanityBtn');
+  const sanityPreview = document.getElementById('sanityPreview');
+  const sanityImgPrice = document.getElementById('sanityImgPrice');
+  const sanityImgTime = document.getElementById('sanityImgTime');
+  const sanityText = document.getElementById('sanityText');
+
+  const sampleIntervalEl = document.getElementById('sampleInterval');
+  const upscaleEl = document.getElementById('upscale');
+  const priceLoEl = document.getElementById('priceLo');
+  const priceHiEl = document.getElementById('priceHi');
+  const forwardFillEl = document.getElementById('forwardFill');
+  const playRateEl = document.getElementById('playRate');
+  const startAtEl = document.getElementById('startAt');
+  const stopAtEl = document.getElementById('stopAt');
+  const autoSkipEl = document.getElementById('autoSkip');
+  const autoSkipControls = document.getElementById('autoSkipControls');
+  const skipAfterEl = document.getElementById('skipAfter');
+  const skipByEl = document.getElementById('skipBy');
+
+  const startBtn = document.getElementById('startBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+  const stopBtn = document.getElementById('stopBtn');
+  const progressFill = document.getElementById('progressFill');
+  const progressText = document.getElementById('progressText');
+  const etaText = document.getElementById('etaText');
+  const statPrice = document.getElementById('statPrice');
+  const statOk = document.getElementById('statOk');
+  const statMiss = document.getElementById('statMiss');
+  const statStall = document.getElementById('statStall');
+  const runBanner = document.getElementById('runBanner');
+  const logBody = document.getElementById('logBody');
+  const chartCanvas = document.getElementById('chartCanvas');
+  const downloadCsvBtn = document.getElementById('downloadCsv');
+  const downloadChartBtn = document.getElementById('downloadChart');
+  const tickerTrack = document.getElementById('tickerTrack');
+
+  // ---------- State ----------
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'auto';
+  video.style.display = 'none'; // never shown — we only need it as a decode source
+  document.body.appendChild(video);
+
+  const fullCanvas = document.createElement('canvas'); // offscreen, whole-frame scratch buffer
+  const fullCtx = fullCanvas.getContext('2d', { willReadFrequently: true });
+
+  let nativeW = 0, nativeH = 0;
+  let currentFile = null;
+  let currentBlobUrl = null;
+  let videoReady = false;
+
+  let ocrWorker = null, workerReady = false;
+  let ocrWorkerTime = null, workerTimeReady = false;
+
+  let rows = [];
+  let running = false, paused = false, stopRequested = false;
+  let lastFillPrice = null;
+  let okCount = 0, missCount = 0, stallCount = 0;
+  let frameTimes = [];
+
+  const supportsVFC = typeof video.requestVideoFrameCallback === 'function';
+
+  function cropBoxFromInputs(){
+    return {
+      x: parseInt(cropXEl.value)||0, y: parseInt(cropYEl.value)||0,
+      w: Math.max(2, parseInt(cropWEl.value)||2), h: Math.max(2, parseInt(cropHEl.value)||2)
+    };
+  }
+  function timeBoxFromInputs(){
+    return {
+      x: parseInt(cropX2El.value)||0, y: parseInt(cropY2El.value)||0,
+      w: Math.max(2, parseInt(cropW2El.value)||2), h: Math.max(2, parseInt(cropH2El.value)||2)
+    };
+  }
+
+  enableTimeBoxEl.addEventListener('change', ()=>{
+    timeBoxControls.style.display = enableTimeBoxEl.checked ? 'block' : 'none';
+  });
+  timeBoxControls.style.display = enableTimeBoxEl.checked ? 'block' : 'none';
+
+  autoSkipEl.addEventListener('change', ()=>{
+    autoSkipControls.style.display = autoSkipEl.checked ? 'grid' : 'none';
+  });
+  autoSkipControls.style.display = autoSkipEl.checked ? 'grid' : 'none';
+
+  // ---------- File load ----------
+  fileInput.addEventListener('change', (e)=>{ const f = e.target.files[0]; if (f) loadFile(f); });
+  ['dragover','dragenter'].forEach(evt=>{ filedrop.addEventListener(evt, e=>{ e.preventDefault(); filedrop.classList.add('dragover'); }); });
+  ['dragleave','drop'].forEach(evt=>{ filedrop.addEventListener(evt, e=>{ e.preventDefault(); filedrop.classList.remove('dragover'); }); });
+  filedrop.addEventListener('drop', e=>{ const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+
+  function showLoadError(msg){
+    loadError.textContent = msg;
+    loadError.className = 'status-banner error';
+  }
+  function clearLoadError(){
+    loadError.textContent = '';
+    loadError.className = 'status-banner';
+  }
+
+  const LOAD_TIMEOUT_MS = 30000;
+
+  function loadFile(file){
+    clearLoadError();
+    videoReady = false;
+    startBtn.disabled = true;
+    sanityBtn.disabled = true;
+    filenameChip.style.display = 'block';
+    const sizeMB = file.size/1e6;
+    filenameChip.textContent = file.name + '  ·  ' + sizeMB.toFixed(1) + ' MB' + (sizeMB > 1500 ? '  ·  loading, this can take a while for large files…' : '');
+    currentFile = file;
+    if (currentBlobUrl){ try{ URL.revokeObjectURL(currentBlobUrl); }catch(e){} }
+    const url = URL.createObjectURL(file);
+    currentBlobUrl = url;
+
+    if (sizeMB > 1500){
+      showLoadError(`This file is ${sizeMB.toFixed(0)} MB. Very large screen recordings sometimes fail to load in-browser on phones due to memory limits — if loading hangs for more than ${LOAD_TIMEOUT_MS/1000}s, try splitting the recording into smaller pieces (e.g. with an on-device video editor) and running each piece separately.`);
+      loadError.className = 'status-banner warn';
+    }
+
+    let settled = false;
+    const timeoutId = setTimeout(()=>{
+      if (settled) return; settled = true;
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('error', onErr);
+      showLoadError(`The video did not finish loading after ${LOAD_TIMEOUT_MS/1000}s. This usually means the file is too large for this browser/device to hold in memory. Try: splitting the recording into shorter clips (20–30 min each), re-recording at a lower resolution, or trying on a desktop browser instead of a phone.`);
+    }, LOAD_TIMEOUT_MS);
+
+    const onMeta = () => {
+      if (settled) return; settled = true;
+      clearTimeout(timeoutId);
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('error', onErr);
+      nativeW = video.videoWidth;
+      nativeH = video.videoHeight;
+      fullCanvas.width = nativeW;
+      fullCanvas.height = nativeH;
+      videoReady = true;
+      startBtn.disabled = false;
+      sanityBtn.disabled = false;
+      clearLoadError();
+      filenameChip.textContent = file.name + '  ·  ' + sizeMB.toFixed(1) + ' MB' + '  ·  ' + fmtDuration((video.duration||0)*1000) + ' long';
+      if (!supportsVFC){
+        showLoadError('This browser does not support requestVideoFrameCallback — frame-accurate capture will not work reliably here. Try a recent version of Chrome or Safari.');
+      }
+    };
+    const onErr = () => {
+      if (settled) return; settled = true;
+      clearTimeout(timeoutId);
+      video.removeEventListener('loadedmetadata', onMeta);
+      video.removeEventListener('error', onErr);
+      showLoadError('The video failed to load. The file may be corrupted, this format/codec may not be supported by this browser, or the file may be too large for this device to handle.');
+    };
+    video.addEventListener('loadedmetadata', onMeta);
+    video.addEventListener('error', onErr);
+    video.src = url;
+  }
+
+  // ---------- Rebuild the decode pipeline against a fresh object URL ----------
+  // Used both as periodic preventive maintenance on long files and as the
+  // recovery path when the watchdog detects the decoder has stopped advancing.
+  function hardReloadVideo(resumeAt){
+    return new Promise((resolve, reject)=>{
+      if (!currentFile){ reject(new Error('no-file')); return; }
+      try { if (currentBlobUrl) URL.revokeObjectURL(currentBlobUrl); } catch(e){}
+      const freshUrl = URL.createObjectURL(currentFile);
+      currentBlobUrl = freshUrl;
+      let settled = false;
+      const timeout = setTimeout(()=>{
+        if (settled) return; settled = true;
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onErr);
+        reject(new Error('reload-timeout'));
+      }, 15000);
+      const onMeta = () => {
+        if (settled) return; settled = true;
+        clearTimeout(timeout);
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onErr);
+        const onSeeked = () => {
+          video.removeEventListener('seeked', onSeeked);
+          resolve();
+        };
+        video.addEventListener('seeked', onSeeked);
+        video.currentTime = Math.min(resumeAt, Math.max(0, video.duration - 0.05));
+      };
+      const onErr = () => {
+        if (settled) return; settled = true;
+        clearTimeout(timeout);
+        video.removeEventListener('loadedmetadata', onMeta);
+        video.removeEventListener('error', onErr);
+        reject(new Error('reload-decode-error'));
+      };
+      video.addEventListener('loadedmetadata', onMeta);
+      video.addEventListener('error', onErr);
+      video.src = freshUrl;
+    });
+  }
+
+  // ---------- Cropping / OCR ----------
+  // Reused scratch canvases — creating a fresh <canvas> + backing pixel buffer
+  // every single second (twice, for price+time, sometimes more on stall
+  // retries) is what was piling up memory over a long run. Reuse instead.
+  const priceScratch = document.createElement('canvas');
+  const priceScratchCtx = priceScratch.getContext('2d');
+  const timeScratch = document.createElement('canvas');
+  const timeScratchCtx = timeScratch.getContext('2d');
+
+  function cropToCanvas(box, upscale, which){
+    fullCtx.drawImage(video, 0, 0, nativeW, nativeH);
+    const out = which === 'time' ? timeScratch : priceScratch;
+    const octx = which === 'time' ? timeScratchCtx : priceScratchCtx;
+    const w = box.w * upscale, h = box.h * upscale;
+    if (out.width !== w) out.width = w;
+    if (out.height !== h) out.height = h;
+    octx.imageSmoothingEnabled = false;
+    octx.clearRect(0, 0, w, h);
+    octx.drawImage(fullCanvas, box.x, box.y, box.w, box.h, 0, 0, w, h);
+    return out;
+  }
+
+  function pixelChecksum(canvas){
+    const c = canvas.getContext('2d');
+    const { data } = c.getImageData(0, 0, canvas.width, canvas.height);
+    let sum = 0;
+    for (let i = 0; i < data.length; i += 31){ sum = (sum + data[i] * (i + 1)) % 1000000007; }
+    return sum + ':' + data.length;
+  }
+
+  async function ensureWorker(){
+    if (workerReady) return ocrWorker;
+    ocrWorker = await Tesseract.createWorker('eng');
+    await ocrWorker.setParameters({ tessedit_char_whitelist: '0123456789,.()%+- ', tessedit_pageseg_mode: '7' });
+    workerReady = true;
+    return ocrWorker;
+  }
+  async function ensureTimeWorker(){
+    if (workerTimeReady) return ocrWorkerTime;
+    ocrWorkerTime = await Tesseract.createWorker('eng');
+    await ocrWorkerTime.setParameters({ tessedit_char_whitelist: '0123456789:./APMapm- ', tessedit_pageseg_mode: '7' });
+    workerTimeReady = true;
+    return ocrWorkerTime;
+  }
+  // Tesseract's WASM-side memory doesn't fully release between recognize()
+  // calls, so on a long run (thousands of calls) it creeps up. Periodically
+  // tearing down and recreating the worker keeps memory flat instead of
+  // climbing for the life of the run.
+  async function recycleWorkers(useTimeBox){
+    try { if (ocrWorker) await ocrWorker.terminate(); } catch(e){}
+    workerReady = false; ocrWorker = null;
+    try { if (ocrWorkerTime) await ocrWorkerTime.terminate(); } catch(e){}
+    workerTimeReady = false; ocrWorkerTime = null;
+    const w = await ensureWorker();
+    const tw = useTimeBox ? await ensureTimeWorker() : null;
+    return { w, tw };
+  }
+
+  const PRICE_RE = /(\d{1,3}(?:,\d{3})+\.\d{2})/;
+  function parsePrice(text, lo, hi){
+    const m = PRICE_RE.exec(text);
+    if(!m) return null;
+    const val = parseFloat(m[1].replace(/,/g,''));
+    if (val < lo || val > hi) return null;
+    return val;
+  }
+
+  // ---------- Sanity check (single one-off seek, not part of the main loop) ----------
+  sanityBtn.addEventListener('click', async ()=>{
+    if (!videoReady) return;
+    sanityBtn.disabled = true;
+    sanityBtn.textContent = 'Reading…';
+    try{
+      const t = Math.max(0, parseFloat(sanitySecEl.value)||0);
+      await new Promise((resolve, reject)=>{
+        const onSeeked = ()=>{ video.removeEventListener('seeked', onSeeked); resolve(); };
+        video.addEventListener('seeked', onSeeked);
+        video.currentTime = Math.min(t, Math.max(0, video.duration - 0.05));
+        setTimeout(()=>reject(new Error('seek-timeout')), 8000);
+      });
+      const upscale = Math.max(1, parseInt(upscaleEl.value)||1);
+      const lo = parseFloat(priceLoEl.value), hi = parseFloat(priceHiEl.value);
+
+      const priceCanvas = cropToCanvas(cropBoxFromInputs(), upscale, 'price');
+      const worker = await ensureWorker();
+      const { data: { text: priceText } } = await worker.recognize(priceCanvas);
+      const price = parsePrice(priceText, lo, hi);
+
+      let clockText = '';
+      sanityImgTime.style.display = 'none';
+      if (enableTimeBoxEl.checked){
+        const timeCanvas = cropToCanvas(timeBoxFromInputs(), upscale, 'time');
+        const timeWorker = await ensureTimeWorker();
+        const { data: { text: tText } } = await timeWorker.recognize(timeCanvas);
+        clockText = tText.trim();
+        sanityImgTime.src = timeCanvas.toDataURL();
+        sanityImgTime.style.display = 'inline-block';
+      }
+
+      sanityImgPrice.src = priceCanvas.toDataURL();
+      sanityText.innerHTML = `price box raw: <b>${JSON.stringify(priceText.trim())}</b><br>parsed: <b>${price!=null?price.toFixed(2):'no match'}</b><br>clock box raw: <b>${JSON.stringify(clockText)}</b>`;
+      sanityPreview.style.display = 'flex';
+      clearLoadError();
+    } catch(err){
+      showLoadError('Sanity check failed: ' + err.message + '. Try again, or pick a different second.');
+    } finally {
+      sanityBtn.disabled = false;
+      sanityBtn.textContent = 'Test OCR at that second';
+    }
+  });
+
+  // ---------- Ticker / chart / log (unchanged behavior) ----------
+  function pushTicker(price, prevPrice){
+    const dir = prevPrice == null ? '' : (price > prevPrice ? 'up' : price < prevPrice ? 'down' : '');
+    const arrow = dir === 'up' ? '▲' : dir === 'down' ? '▼' : '·';
+    const span = document.createElement('span');
+    span.className = 'tick ' + dir;
+    span.innerHTML = '<span class="arrow">'+arrow+'</span>' + price.toFixed(2);
+    tickerTrack.appendChild(span);
+    while (tickerTrack.children.length > 40) tickerTrack.removeChild(tickerTrack.firstChild);
+  }
+
+  function drawChart(){
+    const c = chartCanvas;
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth, h = c.clientHeight;
+    if (c.width !== w*dpr) { c.width = w*dpr; c.height = h*dpr; }
+    const cctx = c.getContext('2d');
+    cctx.setTransform(dpr,0,0,dpr,0,0);
+    cctx.clearRect(0,0,w,h);
+    const vals = rows.filter(r=>r.price!=null).map(r=>r.price);
+    if (vals.length < 2) return;
+    const min = Math.min(...vals), max = Math.max(...vals);
+    const pad = (max-min)*0.1 || 1;
+    const lo = min-pad, hi = max+pad;
+    cctx.beginPath();
+    rows.forEach((r,i)=>{
+      if (r.price==null) return;
+      const x = (i/(rows.length-1)) * w;
+      const y = h - ((r.price-lo)/(hi-lo))*h;
+      if (i===0) cctx.moveTo(x,y); else cctx.lineTo(x,y);
+    });
+    cctx.strokeStyle = '#e8a33d';
+    cctx.lineWidth = 1.3;
+    cctx.stroke();
+  }
+
+  function appendLogRow(r){
+    const tr = document.createElement('tr');
+    const srcClass = r.source === 'ocr' ? 'src-ocr' : (r.source === 'error' ? 'src-err' : (r.source === 'skip' ? 'src-skip' : 'src-fill'));
+    tr.innerHTML = `<td>${r.sec.toFixed(1)}</td><td class="price">${r.price!=null ? r.price.toFixed(2) : '—'}</td><td>${r.clockText||''}</td><td class="${srcClass}">${r.source||'missed'}</td>`;
+    logBody.appendChild(tr);
+    while (logBody.children.length > 200) logBody.removeChild(logBody.firstChild);
+    logBody.parentElement.parentElement.scrollTop = logBody.parentElement.parentElement.scrollHeight;
+  }
+
+  function setBanner(msg, kind){
+    if (!msg){ runBanner.className = 'status-banner'; runBanner.textContent=''; return; }
+    runBanner.className = 'status-banner ' + (kind||'warn');
+    runBanner.textContent = msg;
+  }
+
+  function sleep(ms){ return new Promise(r=>setTimeout(r, ms)); }
+
+  // ---------- Sequential frame waiter ----------
+  // Plays the video forward and resolves the moment the decoder reports a
+  // frame at or past targetT, via requestVideoFrameCallback — no seeking.
+  // This follows the file's natural decode order, which is what makes it
+  // reliable on long files; random-access seeking is what was stalling out.
+  const WATCHDOG_MS = 12000;
+
+  function waitForMediaTime(targetT){
+    return new Promise((resolve, reject)=>{
+      let settled = false;
+      let watchdog;
+      function cleanup(){ clearTimeout(watchdog); }
+      function arm(){
+        clearTimeout(watchdog);
+        watchdog = setTimeout(()=>{
+          if (settled) return; settled = true;
+          reject(new Error('frame-stall'));
+        }, WATCHDOG_MS);
+      }
+      function onVFC(now, metadata){
+        if (settled) return;
+        if (metadata.mediaTime + 1e-6 >= targetT){
+          settled = true; cleanup(); resolve(metadata.mediaTime);
+        } else {
+          arm();
+          video.requestVideoFrameCallback(onVFC);
+        }
+      }
+      arm();
+      video.requestVideoFrameCallback(onVFC);
+    });
+  }
+
+  // ---------- Extraction loop ----------
+  startBtn.addEventListener('click', startExtraction);
+  pauseBtn.addEventListener('click', ()=>{ paused = !paused; pauseBtn.textContent = paused ? 'Resume' : 'Pause'; });
+  stopBtn.addEventListener('click', ()=>{ stopRequested = true; });
+
+  async function startExtraction(){
+    if (!videoReady) return;
+    if (!supportsVFC){ showLoadError('Cannot run: this browser lacks requestVideoFrameCallback support.'); return; }
+
+    running = true; paused = false; stopRequested = false;
+    rows = []; okCount = 0; missCount = 0; stallCount = 0; lastFillPrice = null; frameTimes = [];
+    logBody.innerHTML = '';
+    setBanner(null);
+    startBtn.disabled = true; pauseBtn.disabled = false; stopBtn.disabled = false;
+    pauseBtn.textContent = 'Pause';
+    downloadCsvBtn.disabled = true; downloadChartBtn.disabled = true;
+    statStall.textContent = '0';
+
+    const interval = Math.max(0.2, parseFloat(sampleIntervalEl.value)||1);
+    const upscale = Math.max(1, parseInt(upscaleEl.value)||1);
+    const lo = parseFloat(priceLoEl.value), hi = parseFloat(priceHiEl.value);
+    const doFill = forwardFillEl.checked;
+    const rate = parseFloat(playRateEl.value)||1;
+    const cropBox = cropBoxFromInputs();
+    const useTimeBox = enableTimeBoxEl.checked;
+    const timeBox = useTimeBox ? timeBoxFromInputs() : null;
+    const HARD_RELOAD_PERIOD = 300; // proactive maintenance reload every 5 min of source video, regardless of trouble
+
+    // --- Start / stop bounds ---
+    let duration;
+    try { duration = video.duration; } catch(e){ duration = 0; }
+    const startAt = Math.max(0, Math.min(duration, parseFloat(startAtEl.value) || 0));
+    const stopAtRaw = stopAtEl.value === '' ? null : parseFloat(stopAtEl.value);
+    const stopAt = (stopAtRaw != null && !isNaN(stopAtRaw)) ? Math.max(startAt, Math.min(duration, stopAtRaw)) : duration;
+
+    // --- Auto-skip config ---
+    const doAutoSkip = autoSkipEl.checked;
+    const skipAfter = Math.max(1, parseInt(skipAfterEl.value) || 15);
+    const skipBySec = Math.max(1, parseFloat(skipByEl.value) || 20);
+    let consecutiveMisses = 0;
+
+    let i = Math.floor(startAt / interval);
+    const totalFrames = Math.max(i + 1, Math.floor(stopAt / interval));
+
+    let worker, timeWorker;
+    try {
+      worker = await ensureWorker();
+      timeWorker = useTimeBox ? await ensureTimeWorker() : null;
+    } catch(err){
+      setBanner('Could not start the OCR engine: ' + err.message, 'error');
+      finishRun();
+      return;
+    }
+    tickerTrack.classList.remove('paused');
+
+    try { await hardReloadVideo(startAt); } catch(err){
+      setBanner('Could not prepare the video for reading: ' + err.message, 'error');
+      finishRun();
+      return;
+    }
+
+    let lastReloadAtTarget = startAt;
+    let lastSignature = null;
+    let sameSignatureStreak = 0;
+    let consecutiveErrors = 0;
+    let framesSinceRecycle = 0;
+    const RECYCLE_EVERY_FRAMES = 600; // ~10 min of source video at 1s interval — keeps OCR memory flat on long runs
+    let lastCheckpointAt = Date.now();
+    const CHECKPOINT_EVERY_MS = 5 * 60 * 1000; // auto-save a CSV every 5 min of wall-clock runtime so a freeze never loses work
+
+    function autoCheckpoint(){
+      if (!rows.length) return;
+      try {
+        let csv = 'elapsed_seconds,price,clock_text,source,raw_ocr_text\n';
+        rows.forEach(r=>{
+          const raw = '"' + (r.raw||'').replace(/"/g,'""') + '"';
+          const clock = '"' + (r.clockText||'').replace(/"/g,'""') + '"';
+          csv += `${r.sec.toFixed(3)},${r.price!=null?r.price.toFixed(2):''},${clock},${r.source||'missed'},${raw}\n`;
+        });
+        const blob = new Blob([csv], {type:'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'price_timeseries_checkpoint.csv';
+        a.click();
+        setTimeout(()=>{ try{ URL.revokeObjectURL(a.href); }catch(e){} }, 2000);
+      } catch(e){ /* non-fatal — manual download button is still available */ }
+    }
+
+    // A single unchanged crop between two sampled seconds is completely normal
+    // (static UI, a quiet market, a paused screen) and must not trigger an
+    // expensive full-video reload. Only treat it as a stuck decoder once the
+    // *same* pixels have shown up many samples in a row.
+    const STALL_SIGNATURE_STREAK = 8;
+
+    while (i <= totalFrames){
+      if (stopRequested) break;
+      while (paused) { await sleep(150); if (stopRequested) break; }
+      if (stopRequested) break;
+
+      const t0 = performance.now();
+      const targetT = i * interval;
+      if (targetT > stopAt) break;
+
+      framesSinceRecycle++;
+      if (framesSinceRecycle >= RECYCLE_EVERY_FRAMES){
+        framesSinceRecycle = 0;
+        setBanner('Refreshing the OCR engine to keep memory in check…', 'warn');
+        try {
+          const recycled = await recycleWorkers(useTimeBox);
+          worker = recycled.w; timeWorker = recycled.tw;
+          setBanner(null);
+        } catch(err){
+          setBanner('Could not refresh the OCR engine: ' + err.message + ' — stopping. Partial CSV is downloadable below.', 'error');
+          break;
+        }
+      }
+
+      if (Date.now() - lastCheckpointAt >= CHECKPOINT_EVERY_MS){
+        lastCheckpointAt = Date.now();
+        autoCheckpoint();
+      }
+
+      try {
+        if (targetT - lastReloadAtTarget >= HARD_RELOAD_PERIOD){
+          await hardReloadVideo(targetT);
+          lastReloadAtTarget = targetT;
+        }
+
+        video.playbackRate = rate;
+        try { await video.play(); } catch(e){ /* play() can reject if already playing; ignore */ }
+
+        let actualT;
+        try {
+          actualT = await waitForMediaTime(targetT);
+        } catch(stallErr){
+          // Decoder didn't advance in time. Rebuild and resume from here, then retry this frame.
+          await hardReloadVideo(targetT);
+          lastReloadAtTarget = targetT;
+          stallCount++;
+          statStall.textContent = stallCount;
+          try { await video.play(); } catch(e){}
+          actualT = await waitForMediaTime(targetT);
+        }
+
+        video.pause();
+
+        const finalCropCanvas = cropToCanvas(cropBox, upscale, 'price');
+        const finalTimeCanvas = useTimeBox ? cropToCanvas(timeBox, upscale, 'time') : null;
+        const signature = pixelChecksum(finalCropCanvas) + (finalTimeCanvas ? '|' + pixelChecksum(finalTimeCanvas) : '');
+
+        if (signature === lastSignature){
+          sameSignatureStreak++;
+        } else {
+          sameSignatureStreak = 0;
+        }
+        lastSignature = signature;
+
+        if (sameSignatureStreak >= STALL_SIGNATURE_STREAK){
+          // Pixels genuinely haven't moved across many samples — now it's worth
+          // paying for a reload, since waitForMediaTime alone can't catch a
+          // decoder that reports advancing time but repeats stale frames.
+          await hardReloadVideo(targetT);
+          lastReloadAtTarget = targetT;
+          stallCount++;
+          statStall.textContent = stallCount;
+          sameSignatureStreak = 0;
+          lastSignature = null;
+          try { await video.play(); } catch(e){}
+          actualT = await waitForMediaTime(targetT);
+          video.pause();
+        }
+
+        const cropCanvas = sameSignatureStreak === 0 ? finalCropCanvas : cropToCanvas(cropBox, upscale, 'price');
+        const timeCanvas = useTimeBox ? (sameSignatureStreak === 0 ? finalTimeCanvas : cropToCanvas(timeBox, upscale, 'time')) : null;
+
+        const { data: { text } } = await worker.recognize(cropCanvas);
+        let clockText = '';
+        if (timeCanvas){
+          const { data: { text: tText } } = await timeWorker.recognize(timeCanvas);
+          clockText = tText.trim();
+        }
+
+        let price = parsePrice(text, lo, hi);
+        let source;
+        if (price !== null){
+          okCount++; source = 'ocr'; lastFillPrice = price; consecutiveMisses = 0;
+        } else {
+          missCount++;
+          consecutiveMisses++;
+          if (doFill && lastFillPrice !== null){ price = lastFillPrice; source = 'filled'; }
+          else { source = null; }
+        }
+
+        const prevPrice = rows.length ? rows[rows.length-1].price : null;
+        rows.push({ sec: actualT, price, source, raw: text.trim(), clockText });
+        appendLogRow(rows[rows.length-1]);
+        if (price !== null && source === 'ocr') pushTicker(price, prevPrice);
+
+        statPrice.textContent = price!=null ? price.toFixed(2) : '—';
+        statOk.textContent = okCount;
+        statMiss.textContent = missCount;
+        consecutiveErrors = 0;
+        setBanner(null);
+
+        // --- Auto-skip: jump ahead through a dead zone, then resume normal sampling ---
+        if (doAutoSkip && consecutiveMisses >= skipAfter){
+          const skipFromT = targetT;
+          const jumpTo = Math.min(stopAt, skipFromT + skipBySec);
+          rows.push({ sec: jumpTo, price: null, source: 'skip', raw: `jumped ${skipBySec}s after ${skipAfter} misses`, clockText: '' });
+          appendLogRow(rows[rows.length-1]);
+          consecutiveMisses = 0;
+          i = Math.ceil(jumpTo / interval);
+          lastSignature = null;
+          sameSignatureStreak = 0;
+          if (jumpTo >= stopAt) break;
+          const pct2 = Math.min(100, Math.round((i/totalFrames)*100));
+          progressFill.style.width = pct2 + '%';
+          progressText.textContent = `${i+1} / ${totalFrames+1} frames (skipped ahead)`;
+          continue;
+        }
+
+      } catch(frameErr){
+        // Never let a single frame's failure kill the whole run. Log it and move on.
+        consecutiveErrors++;
+        rows.push({ sec: targetT, price: null, source: 'error', raw: frameErr.message, clockText: '' });
+        appendLogRow(rows[rows.length-1]);
+        setBanner(`Frame at ${targetT.toFixed(0)}s failed (${frameErr.message}) — continuing.`, 'warn');
+        if (consecutiveErrors >= 5){
+          setBanner('5 frames in a row failed — stopping so you don\'t burn through the rest of the file on a bad state. Partial CSV is downloadable below.', 'error');
+          break;
+        }
+      }
+
+      const pct = Math.min(100, Math.round((i/totalFrames)*100));
+      progressFill.style.width = pct + '%';
+      progressText.textContent = `${i+1} / ${totalFrames+1} frames`;
+
+      const dt = performance.now() - t0;
+      frameTimes.push(dt);
+      if (frameTimes.length > 30) frameTimes.shift();
+      const avgMs = frameTimes.reduce((a,b)=>a+b,0)/frameTimes.length;
+      const remaining = (totalFrames - i) * avgMs;
+      etaText.textContent = 'ETA ' + fmtDuration(remaining);
+
+      if (i % 15 === 0) drawChart();
+      if (i % 25 === 0){ downloadCsvBtn.disabled = false; }
+
+      i++;
+    }
+
+    drawChart();
+    finishRun();
+  }
+
+  function finishRun(){
+    running = false;
+    startBtn.disabled = false; pauseBtn.disabled = true; stopBtn.disabled = true;
+    downloadCsvBtn.disabled = rows.length === 0;
+    downloadChartBtn.disabled = rows.length === 0;
+    progressText.textContent = stopRequested ? `stopped at ${rows.length} frames` : `done — ${rows.length} frames`;
+    etaText.textContent = '';
+    try { video.pause(); } catch(e){}
+  }
+
+  // ---------- Downloads ----------
+  downloadCsvBtn.addEventListener('click', ()=>{
+    let csv = 'elapsed_seconds,price,clock_text,source,raw_ocr_text\n';
+    rows.forEach(r=>{
+      const raw = '"' + (r.raw||'').replace(/"/g,'""') + '"';
+      const clock = '"' + (r.clockText||'').replace(/"/g,'""') + '"';
+      csv += `${r.sec.toFixed(3)},${r.price!=null?r.price.toFixed(2):''},${clock},${r.source||'missed'},${raw}\n`;
+    });
+    const blob = new Blob([csv], {type:'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'price_timeseries.csv';
+    a.click();
+  });
+  downloadChartBtn.addEventListener('click', ()=>{
+    const a = document.createElement('a');
+    a.href = chartCanvas.toDataURL('image/png');
+    a.download = 'price_chart.png';
+    a.click();
+  });
+
+  function fmtDuration(ms){
+    const s = Math.round(ms/1000);
+    if (s < 60) return s+'s';
+    const m = Math.floor(s/60), rs = s%60;
+    if (m < 60) return m+'m '+rs+'s';
+    const h = Math.floor(m/60), rm = m%60;
+    return h+'h '+rm+'m';
+  }
+})();
+</script>
+</body>
+</html>
